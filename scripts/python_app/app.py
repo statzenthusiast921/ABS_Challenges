@@ -109,6 +109,10 @@ df_for_dict4 = df[['role','player']]
 df_for_dict4= df_for_dict4.drop_duplicates(keep='first')
 role_player_dict = df_for_dict4.groupby('role')['player'].apply(list).to_dict()
 
+#----- League --> Team Dictionary
+df_for_dict5 = df[['league', 'team']].drop_duplicates()
+league_team_dict = df_for_dict5.groupby('league')['team'].apply(list).to_dict()
+
 #----- Define style for different pages in app
 tabs_styles = {
     'height': '44px'
@@ -132,7 +136,11 @@ tab_selected_style = {
 
 
 
-app = dash.Dash(__name__,assets_folder=os.path.join(os.curdir,"assets"))
+app = dash.Dash(
+    __name__,
+    assets_folder=os.path.join(os.curdir,"assets"), 
+    external_stylesheets=[dbc.themes.BOOTSTRAP]
+)
 server = app.server
 app.layout = html.Div([
     dcc.Tabs([
@@ -182,24 +190,27 @@ app.layout = html.Div([
                         dcc.Dropdown(
                             id='dropdown1',
                             style={'color':'black'},
-                            options=[{'label': i, 'value': i} for i in league_choices],
-                            value=league_choices[0]
+                            options=[{'label': i, 'value': i} for i in ['All'] + list(league_choices)],
+                            value='All',
+                            clearable=False
                         )
                     ], width=3),
                     dbc.Col([
                         dcc.Dropdown(
                             id='dropdown2',
                             style={'color':'black'},
-                            options=[{'label': i, 'value': i} for i in division_choices],
-                            value=division_choices[0]
+                            options=[{'label': i, 'value': i} for i in ['All'] + list(division_choices)],
+                            value='All',
+                            clearable=False
                         )
                     ], width=3),
                     dbc.Col([
                         dcc.Dropdown(
                             id='dropdown3',
                             style={'color':'black'},
-                            options=[{'label': i, 'value': i} for i in team_choices],
-                            value=team_choices[0]
+                            options=[{'label': i, 'value': i} for i in ['All'] + list(team_choices)],
+                            value='All',
+                            clearable=False
                         )
                     ], width=3),
                     dbc.Col([
@@ -210,6 +221,14 @@ app.layout = html.Div([
                             value=metric_choices[0]
                         )
                     ], width=3)
+                ]),
+                dbc.Row([
+                    dbc.Col([
+                        html.Div(id='player_challenges')
+                    ], width = 6),
+                    dbc.Col([
+                        dcc.Graph(id = 'challenges')
+                    ], width = 6),
                 ])
             ]
         )
@@ -218,23 +237,156 @@ app.layout = html.Div([
 ])       
 
 
-# ----- Process Parent-Child Dictionary Filtering
+# # ----- Process Parent-Child Dictionary Filtering
+# @app.callback(
+#     Output('dropdown2', 'options'), 
+#     Output('dropdown2', 'value'),
+#     Input('dropdown1', 'value') 
+# )
+# def set_division_options_for_league(selected_league):
+#     return [{'label': i, 'value': i} for i in league_division_dict[selected_league]], league_division_dict[selected_league][0]
+
+
+# @app.callback(
+#     Output('dropdown3', 'options'), 
+#     Output('dropdown3', 'value'),
+#     Input('dropdown2', 'value') 
+# )
+# def set_team_options_for_division(selected_division):
+#     return [{'label': i, 'value': i} for i in division_team_dict[selected_division]], division_team_dict[selected_division][0]
+
+
+# ----- Callbacks for Dropdowns
+
 @app.callback(
-    Output('dropdown2', 'options'), 
+    Output('dropdown2', 'options'),
     Output('dropdown2', 'value'),
-    Input('dropdown1', 'value') 
+    Input('dropdown1', 'value')
 )
 def set_division_options_for_league(selected_league):
-        return [{'label': i, 'value': i} for i in league_division_dict[selected_league]], league_division_dict[selected_league][0]
+    if selected_league == 'All':
+        divisions = list(division_choices)
+    else:
+        divisions = league_division_dict[selected_league]
+    options = ['All'] + sorted(divisions)
+    return [{'label': i, 'value': i} for i in options], 'All'
 
 
 @app.callback(
-    Output('dropdown3', 'options'), 
+    Output('dropdown3', 'options'),
     Output('dropdown3', 'value'),
-    Input('dropdown2', 'value') 
+    Input('dropdown1', 'value'),
+    Input('dropdown2', 'value')
 )
-def set_team_options_for_division(selected_division):
-        return [{'label': i, 'value': i} for i in division_team_dict[selected_division]], division_team_dict[selected_division][0]
+def set_team_options(selected_league, selected_division):
+    if selected_division != 'All':
+        teams = division_team_dict[selected_division]
+    elif selected_league != 'All':
+        teams = league_team_dict[selected_league]
+    else:
+        teams = list(team_choices)
+    options = ['All'] + sorted(teams)
+    return [{'label': i, 'value': i} for i in options], 'All'
+
+
+
+
+# ----- Challenge Callbacks
+@app.callback(
+    Output('challenges', 'figure'),
+    Input('dropdown4', 'value')
+)
+def challenges_by_league(selected_metric):
+    filtered = df[df['Post_Ind'] == "Regular Season"]
+
+    if selected_metric in ('Total Challenges', 'Total Wins', 'Total Losses'):
+        if selected_metric == 'Total Wins':
+            filtered = filtered[filtered['result']]
+        elif selected_metric == 'Total Losses':
+            filtered = filtered[~filtered['result']]
+
+        data = filtered.groupby(['team', 'league']).size().reset_index(name='value')
+
+    else:
+        pct = (filtered.groupby(['team', 'league'])['result'].mean() * 100).round(1)
+        if selected_metric == '% Losses':
+            pct = 100 - pct
+        data = pct.reset_index(name='value')
+
+    fig = px.bar(
+        data, x='team', y='value', color='league',
+        labels={'value': selected_metric}
+    )
+    fig.update_xaxes(categoryorder='total descending', tickangle=315)
+    return fig
+
+# ---- Player Challenges
+
+@app.callback(
+    Output('player_challenges','children'),
+    Input('dropdown1','value'),
+    Input('dropdown2','value'),
+    Input('dropdown3','value')
+)
+def table(dd1, dd2, dd3):
+
+    filtered_df = df
+    if dd1 != 'All':
+        filtered_df = filtered_df[filtered_df['league'] == dd1]
+    if dd2 != 'All':
+        filtered_df = filtered_df[filtered_df['division'] == dd2]
+    if dd3 != 'All':
+        filtered_df = filtered_df[filtered_df['team'] == dd3]
+
+    table_df = filtered_df[['player', 'result']].value_counts().reset_index()
+    table_df = table_df.pivot(index='player', columns='result', values='count').fillna(0).astype(int)
+    table_df = table_df.rename(columns={True: 'wins', False: 'losses'})
+    table_df['total'] = table_df['wins'] + table_df['losses']
+    table_df['win_pct'] = (table_df['wins'] / table_df['total'] * 100).round(1)
+    table_df = table_df.rename_axis(columns=None).reset_index().sort_values(['total', 'win_pct'], ascending=[False, False])
+
+    team_lookup = filtered_df.sort_values('date').groupby('player')['team'].last()
+    table_df.insert(1, 'team', table_df['player'].map(team_lookup))
+
+    table_df.columns = ['Player', 'Team', 'Wins', 'Losses', 'Total Challenges', 'Win %']
+
+    return dash_table.DataTable(
+        columns=[{"name": i, "id": i} for i in table_df.columns],
+        data=table_df.to_dict('records'),
+
+        sort_action='native', sort_mode='multi',
+        page_action='native', page_current=0, page_size=14,
+
+        style_table={'overflowX': 'auto', 'borderRadius': '8px'},
+
+        style_header={
+            'backgroundColor': '#626ffb',
+            'color': 'white',
+            'fontWeight': 'bold',
+            'border': 'none',
+            'textAlign': 'center',
+        },
+        style_cell={
+            'backgroundColor': '#222222',
+            'color': 'white',
+            'border': 'none',
+            'borderBottom': '1px solid #3a3a3a',
+            'padding': '8px 12px',
+            'fontSize': '12px',
+            'textAlign': 'center',
+            'minWidth': '70px',
+            'overflow': 'hidden',
+            'textOverflow': 'ellipsis',
+        },
+        style_cell_conditional=[
+            {'if': {'column_id': 'Player'}, 'textAlign': 'left', 'minWidth': '150px'},
+        ],
+        style_data_conditional=[
+            {'if': {'row_index': 'odd'}, 'backgroundColor': '#2b2b2b'},
+            {'if': {'filter_query': '{Win %} >= 50', 'column_id': 'Win %'}, 'color': '#4cd964'},
+            {'if': {'filter_query': '{Win %} < 50', 'column_id': 'Win %'}, 'color': '#ff6b6b'},
+        ]
+    )
 
 
 
