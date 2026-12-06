@@ -187,6 +187,7 @@ app.layout = html.Div([
             children=[
                 dbc.Row([
                     dbc.Col([
+                        dbc.Label('Choose a league: '),
                         dcc.Dropdown(
                             id='dropdown1',
                             style={'color':'black'},
@@ -196,6 +197,7 @@ app.layout = html.Div([
                         )
                     ], width=3),
                     dbc.Col([
+                        dbc.Label('Choose a division: '),
                         dcc.Dropdown(
                             id='dropdown2',
                             style={'color':'black'},
@@ -205,6 +207,7 @@ app.layout = html.Div([
                         )
                     ], width=3),
                     dbc.Col([
+                        dbc.Label('Choose a team: '),
                         dcc.Dropdown(
                             id='dropdown3',
                             style={'color':'black'},
@@ -214,6 +217,7 @@ app.layout = html.Div([
                         )
                     ], width=3),
                     dbc.Col([
+                        dbc.Label('Choose a metric: '),
                         dcc.Dropdown(
                             id='dropdown4',
                             style={'color':'black'},
@@ -231,29 +235,57 @@ app.layout = html.Div([
                     ], width = 6),
                 ])
             ]
+        ),
+        dcc.Tab(label='Distance', value='tab-3', style=tab_style, selected_style=tab_selected_style,
+                children = [
+                    dbc.Row([
+                        dbc.Col([
+                            dbc.Label('Choose a league: '),
+                            dcc.Dropdown(
+                                id='dropdown5',
+                                style={'color':'black'},
+                                options=[{'label': i, 'value': i} for i in ['All'] + list(league_choices)],
+                                value='All',
+                                clearable=False
+                            )
+                        ], width = 4),
+                        dbc.Col([
+                            dbc.Label('Choose a division: '),
+                            dcc.Dropdown(
+                                id='dropdown6',
+                                style={'color':'black'},
+                                options=[{'label': i, 'value': i} for i in ['All'] + list(division_choices)],
+                                value='All',
+                                clearable=False
+                            )
+                        ], width = 4),
+                        dbc.Col([
+                            dbc.Label('Choose a team: '),
+                            dcc.Dropdown(
+                                id='dropdown7',
+                                style={'color':'black'},
+                                options=[{'label': i, 'value': i} for i in ['All'] + list(team_choices)],
+                                value='All',
+                                clearable=False
+                            )
+                        ], width = 4)
+                    ]),
+                    dbc.Row([
+                        dbc.Col([
+                            html.Div(id = 'player_distance_table')
+                        ], width = 6),
+                        dbc.Col([
+                            dcc.Graph(id = 'team_distanace_chart'),
+                            dcc.Graph(id = 'player_distance_chart')
+                        ], width = 6)
+                    ])
+                ]
+
         )
+
 
     ])  
 ])       
-
-
-# # ----- Process Parent-Child Dictionary Filtering
-# @app.callback(
-#     Output('dropdown2', 'options'), 
-#     Output('dropdown2', 'value'),
-#     Input('dropdown1', 'value') 
-# )
-# def set_division_options_for_league(selected_league):
-#     return [{'label': i, 'value': i} for i in league_division_dict[selected_league]], league_division_dict[selected_league][0]
-
-
-# @app.callback(
-#     Output('dropdown3', 'options'), 
-#     Output('dropdown3', 'value'),
-#     Input('dropdown2', 'value') 
-# )
-# def set_team_options_for_division(selected_division):
-#     return [{'label': i, 'value': i} for i in division_team_dict[selected_division]], division_team_dict[selected_division][0]
 
 
 # ----- Callbacks for Dropdowns
@@ -290,6 +322,38 @@ def set_team_options(selected_league, selected_division):
 
 
 
+@app.callback(
+    Output('dropdown6', 'options'),
+    Output('dropdown6', 'value'),
+    Input('dropdown5', 'value')
+)
+def set_division_options_for_league2(selected_league):
+    if selected_league == 'All':
+        divisions = list(division_choices)
+    else:
+        divisions = league_division_dict[selected_league]
+    options = ['All'] + sorted(divisions)
+    return [{'label': i, 'value': i} for i in options], 'All'
+
+
+@app.callback(
+    Output('dropdown7', 'options'),
+    Output('dropdown7', 'value'),
+    Input('dropdown5', 'value'),
+    Input('dropdown6', 'value')
+)
+def set_team_options2(selected_league, selected_division):
+    if selected_division != 'All':
+        teams = division_team_dict[selected_division]
+    elif selected_league != 'All':
+        teams = league_team_dict[selected_league]
+    else:
+        teams = list(team_choices)
+    options = ['All'] + sorted(teams)
+    return [{'label': i, 'value': i} for i in options], 'All'
+
+
+
 
 # ----- Challenge Callbacks
 @app.callback(
@@ -315,10 +379,53 @@ def challenges_by_league(selected_metric):
 
     fig = px.bar(
         data, x='team', y='value', color='league',
-        labels={'value': selected_metric}
+        color_discrete_map=league_colors,
+        labels={'value': selected_metric, 'team': 'Team', 'league': 'League'},
+        category_orders={'league': ['AL', 'NL']},
     )
-    fig.update_xaxes(categoryorder='total descending', tickangle=315)
+
+    fig.update_xaxes(
+        categoryorder='total descending',
+        tickangle=315,
+        title_text='',
+        showgrid=False,
+        linecolor='#3a3a3a',
+    )
+    fig.update_yaxes(
+        title_text=selected_metric,
+        gridcolor='#3a3a3a',
+        zeroline=False,
+    )
+
+    fig.update_traces(
+        marker_line_width=0,
+        hovertemplate='<b>%{x}</b><br>' + selected_metric + ': %{y}<extra></extra>'
+    )
+
+    fig.update_layout(
+        title=dict(
+            text=f'<b>{selected_metric} by Team</b>',
+            x=0.5,
+            xanchor='center',
+            font=dict(size=16, color='white')
+        ),
+        height=525,
+        paper_bgcolor='#222222',
+        plot_bgcolor='#222222',
+        font=dict(color='white', size=12),
+        legend=dict(
+            title_text='',
+            orientation='h',
+            yanchor='bottom',
+            y=1,
+            xanchor='right',
+            x=0.5
+        ),
+        margin=dict(l=50, r=20, t=80, b=60),
+        bargap=0.2,
+    )
     return fig
+       
 
 # ---- Player Challenges
 
@@ -364,7 +471,7 @@ def table(dd1, dd2, dd3):
             'color': 'white',
             'fontWeight': 'bold',
             'border': 'none',
-            'textAlign': 'center',
+            'textAlign': 'left',
         },
         style_cell={
             'backgroundColor': '#222222',
@@ -388,6 +495,199 @@ def table(dd1, dd2, dd3):
         ]
     )
 
+
+# ----- Player Challenges by Distance
+
+@app.callback(
+    Output('player_distance_table','children'),
+    Input('dropdown5','value'),
+    Input('dropdown6','value'),
+    Input('dropdown7','value')
+)
+def table2(dd5, dd6, dd7):
+
+    filtered_df = df
+    if dd5 != 'All':
+        filtered_df = filtered_df[filtered_df['league'] == dd5]
+    if dd6 != 'All':
+        filtered_df = filtered_df[filtered_df['division'] == dd6]
+    if dd7 != 'All':
+        filtered_df = filtered_df[filtered_df['team'] == dd7]
+
+
+    table = filtered_df.pivot_table(index='player', columns='result', values='dist_in_', aggfunc='mean').round(2)
+    table = table.rename(columns={False: 'avg_dist_lost', True: 'avg_dist_won'})
+    table = table.reset_index()
+
+    team_lookup = filtered_df.sort_values('date').groupby('player')['team'].last()
+    table.insert(1, 'team', table['player'].map(team_lookup))
+
+    latest = filtered_df.sort_values('date').groupby('player').last()
+    table['league'] = table['player'].map(latest['league'])
+    table['division'] = table['player'].map(latest['division'])
+    table['team'] = table['player'].map(latest['team'])
+
+    table = table[['player', 'team', 'avg_dist_lost', 'avg_dist_won']]
+    table.columns = ['Player', 'Team', 'Avg Dist Lost', 'Avg Dist Won']
+
+    totals = filtered_df.groupby('player').size().reset_index(name = 'Total')
+    totals = totals.rename(columns={'player': 'Player'})
+
+    table = pd.merge(table, totals, on = 'Player', how = 'left')
+    table = table.sort_values(['Total','Avg Dist Won'], ascending=[False, False])
+
+
+
+    return dash_table.DataTable(
+        columns=[{"name": i, "id": i} for i in table.columns],
+        data=table.to_dict('records'),
+
+        sort_action='native', sort_mode='multi',
+        page_action='native', page_current=0, page_size=25,
+
+        style_table={'overflowX': 'auto', 'borderRadius': '8px'},
+
+        style_header={
+            'backgroundColor': '#626ffb',
+            'color': 'white',
+            'fontWeight': 'bold',
+            'border': 'none',
+            'textAlign': 'left',
+        },
+        style_cell={
+            'backgroundColor': '#222222',
+            'color': 'white',
+            'border': 'none',
+            'borderBottom': '1px solid #3a3a3a',
+            'padding': '8px 12px',
+            'fontSize': '12px',
+            'textAlign': 'center',
+            'minWidth': '70px',
+            'overflow': 'hidden',
+            'textOverflow': 'ellipsis',
+        },
+        style_cell_conditional=[
+            {'if': {'column_id': 'Player'}, 'textAlign': 'left', 'minWidth': '150px'},
+        ]
+    )
+
+
+# ----- Distance Callbacks
+@app.callback(
+    Output('team_distanace_chart', 'figure'),
+    Input('dropdown5', 'value'),
+    Input('dropdown6', 'value'),
+    Input('dropdown7', 'value')
+)
+def team_distance_chart(dd5, dd6, dd7):
+
+    filtered_df = df
+    if dd5 != 'All':
+        filtered_df = filtered_df[filtered_df['league'] == dd5]
+    if dd6 != 'All':
+        filtered_df = filtered_df[filtered_df['division'] == dd6]
+    if dd7 != 'All':
+        filtered_df = filtered_df[filtered_df['team'] == dd7]
+
+    team_dist = filtered_df.pivot_table(index=['team', 'league'], columns='result', values='dist_in_', aggfunc='mean').reindex(columns=[False, True]).round(2)
+    team_dist = team_dist.rename(columns={False: 'avg_dist_lost', True: 'avg_dist_won'})
+    team_dist = team_dist.reset_index()
+
+    fig = px.scatter(
+            team_dist,
+            x='avg_dist_lost', y='avg_dist_won',
+            color='league',
+            color_discrete_map=league_colors,
+            category_orders={'league': ['AL', 'NL']},
+            hover_name='team',
+            hover_data={
+                'league': False, 
+                'avg_dist_lost': ':.2f',
+                'avg_dist_won': ':.2f',
+            },
+            labels={
+                'avg_dist_lost': 'Avg Distance Lost (in)',
+                'avg_dist_won': 'Avg Distance Won (in)',
+                'league': 'League',
+            }
+        )
+    fig.add_hline(y=0, line_dash='dash', line_color='white')
+    fig.add_vline(x=0, line_dash='dash', line_color='white')
+    fig.update_traces(marker=dict(size=10))
+    fig.update_xaxes(gridcolor='#3a3a3a', zeroline=False)
+    fig.update_yaxes(gridcolor='#3a3a3a', zeroline=False)
+    fig.update_layout(
+            title=dict(text='<b>Avg Challenge Distance by Team</b>', x=0.5, xanchor='center',
+                    font=dict(size=16, color='white')),
+            height=400,
+            paper_bgcolor='#222222',
+            plot_bgcolor='#222222',
+            font=dict(color='white', size=12),
+            legend=dict(title_text='', orientation='h', yanchor='bottom', y=1, xanchor='right', x=1),
+            margin=dict(l=50, r=20, t=80, b=50),
+        )
+    return fig
+
+@app.callback(
+    Output('player_distance_chart', 'figure'),
+    Input('dropdown5', 'value'),
+    Input('dropdown6', 'value'),
+    Input('dropdown7', 'value')
+)
+def player_distance_chart(dd5, dd6, dd7):
+
+    filtered_df = df
+    if dd5 != 'All':
+        filtered_df = filtered_df[filtered_df['league'] == dd5]
+    if dd6 != 'All':
+        filtered_df = filtered_df[filtered_df['division'] == dd6]
+    if dd7 != 'All':
+        filtered_df = filtered_df[filtered_df['team'] == dd7]
+
+    player_dist = filtered_df.pivot_table(index='player', columns='result', values='dist_in_', aggfunc='mean').reindex(columns=[False, True]).round(2)
+    player_dist = player_dist.rename(columns={False: 'avg_dist_lost', True: 'avg_dist_won'})
+    player_dist = player_dist.reset_index()
+
+    latest = filtered_df.sort_values('date').groupby('player').last()
+    player_dist['team'] = player_dist['player'].map(latest['team'])
+    player_dist['league'] = player_dist['player'].map(latest['league'])
+
+    fig = px.scatter(
+        player_dist,
+        x='avg_dist_lost', y='avg_dist_won',
+        color='league',
+        color_discrete_map=league_colors,
+        category_orders={'league': ['AL', 'NL']},
+        hover_name='player',
+        hover_data={
+            'league': False,
+            'team': True,
+            'avg_dist_lost': ':.2f',
+            'avg_dist_won': ':.2f',
+        },
+        labels={
+            'avg_dist_lost': 'Avg Distance Lost (in)',
+            'avg_dist_won': 'Avg Distance Won (in)',
+            'league': 'League',
+            'team': 'Team',
+        }
+    )
+    fig.update_traces(marker=dict(size=10))
+    fig.update_xaxes(gridcolor='#3a3a3a', zeroline=False)
+    fig.update_yaxes(gridcolor='#3a3a3a', zeroline=False)
+    fig.add_hline(y=0, line_dash='dash', line_color='white')
+    fig.add_vline(x=0, line_dash='dash', line_color='white')
+    fig.update_layout(
+        title=dict(text='<b>Avg Challenge Distance by Player</b>', x=0.5, xanchor='center',
+                   font=dict(size=16, color='white')),
+        height=400,
+        paper_bgcolor='#222222',
+        plot_bgcolor='#222222',
+        font=dict(color='white', size=12),
+        legend=dict(title_text='', orientation='h', yanchor='bottom', y=1, xanchor='right', x=1),
+        margin=dict(l=50, r=20, t=80, b=50),
+    )
+    return fig
 
 
 if __name__ == "__main__":
