@@ -23,6 +23,7 @@ df1['Post_Ind'] = 'Regular Season'
 df2['Post_Ind'] = 'Postseason'
 
 df = pd.concat([df1, df2]).sort_values(by = 'date')
+df['role'] = df['role'].str.title()
 
 # ----- Result of Challenge
 conditions = [
@@ -59,6 +60,7 @@ league_map = {t: 'AL' for t in al} | {t: 'NL' for t in nl}
 
 df['league'] = df['team'].map(league_map)
 league_colors = {'AL': 'crimson', 'NL': 'royalblue'}
+role_colors = {'batter': 'green', 'pitcher': 'purple', 'catcher': 'orange'}
 
 # ----- Define divisions
 al_east    = ['BAL', 'BOS', 'NYY', 'TB',  'TOR']
@@ -281,7 +283,42 @@ app.layout = html.Div([
                     ])
                 ]
 
+        ),
+        dcc.Tab(label='Over Time', value='tab-4', style=tab_style, selected_style=tab_selected_style,
+            children = [
+                dbc.Row([
+                    dbc.Col([
+                        dbc.Label('Choose team #1: '),
+                        dcc.Dropdown(
+                            id='dropdown8',
+                            style={'color':'black'},
+                            options=team_choices,
+                            value='ATH',
+                            clearable=False
+                        )
+                    ], width = 6),
+                    dbc.Col([
+                        dbc.Label('Choose team #2: '),
+                         dcc.Dropdown(
+                             id='dropdown9',
+                             style={'color':'black'},
+                             options=team_choices,
+                             value='ATL',
+                             clearable=False
+                         )                       
+                    ], width = 6)
+                ]),
+                dbc.Row([
+                    dbc.Col(
+                        dcc.Graph(id = 'over_time_team1')
+                    ),
+                    dbc.Col(
+                        dcc.Graph(id = 'over_time_team2')
+                    )
+                ])
+            ]
         )
+
 
 
     ])  
@@ -651,25 +688,28 @@ def player_distance_chart(dd5, dd6, dd7):
     latest = filtered_df.sort_values('date').groupby('player').last()
     player_dist['team'] = player_dist['player'].map(latest['team'])
     player_dist['league'] = player_dist['player'].map(latest['league'])
+    player_dist['role'] = player_dist['player'].map(latest['role'])
 
     fig = px.scatter(
         player_dist,
         x='avg_dist_lost', y='avg_dist_won',
-        color='league',
-        color_discrete_map=league_colors,
-        category_orders={'league': ['AL', 'NL']},
+        color='role',
+        color_discrete_map=role_colors,
+        category_orders={'role': ['Batter', 'Pitcher', 'Catcher']},
         hover_name='player',
         hover_data={
             'league': False,
             'team': True,
             'avg_dist_lost': ':.2f',
             'avg_dist_won': ':.2f',
+            'role': True
         },
         labels={
             'avg_dist_lost': 'Avg Distance Lost (in)',
             'avg_dist_won': 'Avg Distance Won (in)',
             'league': 'League',
             'team': 'Team',
+            'role': 'Position'
         }
     )
     fig.update_traces(marker=dict(size=10))
@@ -688,6 +728,85 @@ def player_distance_chart(dd5, dd6, dd7):
         margin=dict(l=50, r=20, t=80, b=50),
     )
     return fig
+
+
+# ----- Over Time: Disallow the same selection for team comparison over time
+
+@app.callback(
+    Output('dropdown8', 'options'),
+    Input('dropdown9', 'value')
+)
+def set_team1_options(team2):
+    return [{'label': t, 'value': t} for t in team_choices if t != team2]
+
+
+@app.callback(
+    Output('dropdown9', 'options'),
+    Input('dropdown8', 'value')
+)
+def set_team2_options(team1):
+    return [{'label': t, 'value': t} for t in team_choices if t != team1]
+
+# ----- Over Time Callbacks
+@app.callback(
+    Output('over_time_team1', 'figure'),
+    Input('dropdown8', 'value')
+)
+def over_time_team1(dd8):
+
+    filtered_df = df[(df['team'] == dd8) & (df['result'] == True)]
+    filtered_df['date'] = pd.to_datetime(filtered_df['date'])
+
+    all_dates = pd.date_range(pd.to_datetime(df['date']).min(), pd.to_datetime(df['date']).max())
+
+    timeline = filtered_df.groupby('date').size().reindex(all_dates, fill_value=0).rename_axis('date').reset_index(name='count')
+
+    # ----- Average per day within each month
+    timeline['month'] = timeline['date'].dt.to_period('M')
+    timeline['monthly_avg'] = timeline.groupby('month')['count'].transform('mean')
+
+    team1_fig = px.line(timeline, x='date', y='count')
+
+    # ----- Overlay the monthly average in red
+    team1_fig.add_trace(go.Scatter(
+        x=timeline['date'],
+        y=timeline['monthly_avg'],
+        mode='lines',
+        line=dict(color='red', width=3),
+        name='Monthly average'
+    ))
+
+    return team1_fig
+
+@app.callback(
+    Output('over_time_team2', 'figure'),
+    Input('dropdown9', 'value')
+)
+def over_time_team2(dd9):
+
+    filtered_df = df[(df['team'] == dd9) & (df['result'] == True)]
+    filtered_df['date'] = pd.to_datetime(filtered_df['date'])
+
+    all_dates = pd.date_range(pd.to_datetime(df['date']).min(), pd.to_datetime(df['date']).max())
+
+    timeline = filtered_df.groupby('date').size().reindex(all_dates, fill_value=0).rename_axis('date').reset_index(name='count')
+
+    # ----- Average per day within each month
+    timeline['month'] = timeline['date'].dt.to_period('M')
+    timeline['monthly_avg'] = timeline.groupby('month')['count'].transform('mean')
+
+    team2_fig = px.line(timeline, x='date', y='count')
+
+    # ----- Overlay the monthly average in red
+    team2_fig.add_trace(go.Scatter(
+        x=timeline['date'],
+        y=timeline['monthly_avg'],
+        mode='lines',
+        line=dict(color='red', width=3),
+        name='Monthly average'
+    ))
+
+    return team2_fig
 
 
 if __name__ == "__main__":
