@@ -277,7 +277,7 @@ app.layout = html.Div([
                             html.Div(id = 'player_distance_table')
                         ], width = 6),
                         dbc.Col([
-                            dcc.Graph(id = 'team_distanace_chart'),
+                            dcc.Graph(id = 'team_distance_chart'),
                             dcc.Graph(id = 'player_distance_chart')
                         ], width = 6)
                     ])
@@ -309,11 +309,19 @@ app.layout = html.Div([
                     ], width = 6)
                 ]),
                 dbc.Row([
+                    dbc.Col([
+                        dbc.Card(id='card1')
+                    ],width=4),
+                    dbc.Col([
+                        dbc.Card(id='card2')
+                    ],width=4),
+                    dbc.Col([
+                        dbc.Card(id='card3')
+                    ],width=4),
+                ]),
+                dbc.Row([
                     dbc.Col(
-                        dcc.Graph(id = 'over_time_team1')
-                    ),
-                    dbc.Col(
-                        dcc.Graph(id = 'over_time_team2')
+                        dcc.Graph(id = 'over_time_chart')
                     )
                 ])
             ]
@@ -611,7 +619,7 @@ def table2(dd5, dd6, dd7):
 
 # ----- Distance Callbacks
 @app.callback(
-    Output('team_distanace_chart', 'figure'),
+    Output('team_distance_chart', 'figure'),
     Input('dropdown5', 'value'),
     Input('dropdown6', 'value'),
     Input('dropdown7', 'value')
@@ -747,67 +755,160 @@ def set_team1_options(team2):
 def set_team2_options(team1):
     return [{'label': t, 'value': t} for t in team_choices if t != team1]
 
-# ----- Over Time Callbacks
+# ----- Over Time Callback
 @app.callback(
-    Output('over_time_team1', 'figure'),
-    Input('dropdown8', 'value')
-)
-def over_time_team1(dd8):
-
-    filtered_df = df[(df['team'] == dd8) & (df['result'] == True)]
-    filtered_df['date'] = pd.to_datetime(filtered_df['date'])
-
-    all_dates = pd.date_range(pd.to_datetime(df['date']).min(), pd.to_datetime(df['date']).max())
-
-    timeline = filtered_df.groupby('date').size().reindex(all_dates, fill_value=0).rename_axis('date').reset_index(name='count')
-
-    # ----- Average per day within each month
-    timeline['month'] = timeline['date'].dt.to_period('M')
-    timeline['monthly_avg'] = timeline.groupby('month')['count'].transform('mean')
-
-    team1_fig = px.line(timeline, x='date', y='count')
-
-    # ----- Overlay the monthly average in red
-    team1_fig.add_trace(go.Scatter(
-        x=timeline['date'],
-        y=timeline['monthly_avg'],
-        mode='lines',
-        line=dict(color='red', width=3),
-        name='Monthly average'
-    ))
-
-    return team1_fig
-
-@app.callback(
-    Output('over_time_team2', 'figure'),
+    Output('over_time_chart', 'figure'),
+    Input('dropdown8', 'value'),
     Input('dropdown9', 'value')
 )
-def over_time_team2(dd9):
+def over_time_chart(dd8, dd9):
 
-    filtered_df = df[(df['team'] == dd9) & (df['result'] == True)]
+    filtered_df = df[df['team'].isin([dd8, dd9]) & (df['result'] == True)]
     filtered_df['date'] = pd.to_datetime(filtered_df['date'])
 
-    all_dates = pd.date_range(pd.to_datetime(df['date']).min(), pd.to_datetime(df['date']).max())
+    # ----- Challenges per week for each team (weeks end on Sunday)
+    timeline = filtered_df.groupby('team').resample('W', on='date').size().reset_index(name='count')
 
-    timeline = filtered_df.groupby('date').size().reindex(all_dates, fill_value=0).rename_axis('date').reset_index(name='count')
+    # ----- Average per week within each month, for each team
+    timeline['month'] = timeline['date'].dt.to_period('M').astype(str)
+    timeline['monthly_avg'] = timeline.groupby(['team', 'month'])['count'].transform('mean')
 
-    # ----- Average per day within each month
-    timeline['month'] = timeline['date'].dt.to_period('M')
-    timeline['monthly_avg'] = timeline.groupby('month')['count'].transform('mean')
+    team_order = {'team': [dd8, dd9]}
 
-    team2_fig = px.line(timeline, x='date', y='count')
+    # ----- Bars: one panel per team
+    fig = px.bar(
+        timeline, x='date', y='count',
+        color='team', facet_row='team',
+        category_orders=team_order,
+        color_discrete_sequence=['#626ffb', '#ff9f43'],
+        labels={'count': 'Successful challenges', 'date': ''}
+    )
+    fig.update_traces(
+        selector=dict(type='bar'),
+        marker_line_width=0,
+        hovertemplate='Week ending %{x|%b %d}<br>Challenges: %{y}<extra></extra>'
+    )
 
-    # ----- Overlay the monthly average in red
-    team2_fig.add_trace(go.Scatter(
-        x=timeline['date'],
-        y=timeline['monthly_avg'],
-        mode='lines',
-        line=dict(color='red', width=3),
-        name='Monthly average'
-    ))
+    # ----- Monthly average: white dashed line in each panel
+    line_fig = px.line(
+        timeline, x='date', y='monthly_avg',
+        facet_row='team', category_orders=team_order,
+        line_group='month'
+    )
+    line_fig.update_traces(
+        line=dict(color='white', width=2, dash='dash'),
+        name='Monthly average (per week)',
+        hovertemplate='Week of %{x|%b %d}<br>Monthly avg: %{y:.1f}<extra></extra>'
+    )
+    fig.add_traces(line_fig.data)
 
-    return team2_fig
+    # ----- Clean up facet labels and styling
+    fig.for_each_annotation(lambda a: a.update(text=a.text.split('=')[-1], font=dict(color='white', size=14)))
+    fig.update_xaxes(gridcolor='#3a3a3a', tickformat='%b %d', tickangle=315)
+    fig.update_yaxes(gridcolor='#3a3a3a', zeroline=False, title_text='')
+    fig.update_layout(
+        title=dict(text='<b>Successful Challenges per Week</b>', x=0.5, xanchor='center',
+                   font=dict(size=16, color='white')),
+        height=550,
+        paper_bgcolor='#222222',
+        plot_bgcolor='#222222',
+        font=dict(color='white', size=12),
+        hoverlabel=dict(bgcolor='#333333', font=dict(color='white', size=13)),
+        showlegend=False,
+        bargap=0.15,
+        margin=dict(l=50, r=20, t=80, b=60),
+    )
+
+    return fig
+
+
+
+@app.callback(
+    Output('card1','children'),
+    Output('card2','children'),
+    Output('card3','children'),
+    Input('dropdown8','value'),
+    Input('dropdown9','value')
+)
+
+def cards_against_concerts(dd8, dd9):
+
+    filtered = df[(df['result']==True) & (df['Post_Ind']=="Regular Season")]
+    card1_df = filtered[(filtered['team']==dd8)]
+    metric1 = card1_df.shape[0]
+
+    card2_df = filtered[(filtered['team']==dd9)]
+    metric2 = card2_df.shape[0]
+
+    card3_df = filtered[filtered['team'].isin([dd8, dd9])]
+    card3_df['date'] = pd.to_datetime(card3_df['date'])
+
+    card3_df = card3_df.groupby('team').resample('W', on='date').size().reset_index(name='count')
+
+    card3_df['month'] = card3_df['date'].dt.to_period('M').astype(str)
+    card3_df = card3_df.groupby(['team', 'month'])['count'].mean().round(1).reset_index(name='monthly_avg')
+
+    wide = card3_df.pivot(index='month', columns='team', values='monthly_avg').reindex(columns=[dd8, dd9]).reset_index().fillna(0)
+    wide.columns = ['month', 'team1', 'team2']
+    wide['winner'] = np.select(
+        [wide['team1'] > wide['team2'],
+        wide['team2'] > wide['team1']],
+        [dd8, dd9],
+        default='Tie'
+    )
+
+    metric3_df = wide['winner'].value_counts().reset_index()
+    metric3_winning_team = metric3_df['winner'][0]
+    metric3_winning_metric = metric3_df['count'][0]
+
+    
+    card1 = dbc.Card([
+            dbc.CardBody([
+                html.P(f'# Successful Challenges by {dd8}'),
+                html.H5(f"{metric1}")
+            ])
+        ],
+        style={'display': 'inline-block',
+            'width': '100%',
+            'text-align': 'center',
+            'background-color': '#70747c',
+            'color':'white',
+            'fontWeight': 'bold',
+            'fontSize':16},
+        outline=True)
+
+    card2 = dbc.Card([
+            dbc.CardBody([
+                html.P(f'# Successful Challenges by {dd9}'),
+                html.H5(f"{metric2}")
+            ])
+        ],
+        style={'display': 'inline-block',
+            'width': '100%',
+            'text-align': 'center',
+            'background-color': '#70747c',
+            'color':'white',
+            'fontWeight': 'bold',
+            'fontSize':16},
+        outline=True)
+
+    card3 = dbc.Card([
+            dbc.CardBody([
+                html.P(f'# Months with Higher Success Rate ({metric3_winning_team})'),
+                html.H5(f"{metric3_winning_metric}")
+            ])
+        ],
+        style={'display': 'inline-block',
+            'width': '100%',
+            'text-align': 'center',
+            'background-color': '#70747c',
+            'color':'white',
+            'fontWeight': 'bold',
+            'fontSize':16},
+        outline=True)
+
+    return card1, card2, card3
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=True, threaded=False)
