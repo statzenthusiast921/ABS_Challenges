@@ -798,7 +798,7 @@ def over_time_chart(dd8, dd9):
     line_fig.update_traces(
         line=dict(color='white', width=2, dash='dash'),
         name='Monthly average (per week)',
-        hovertemplate='Week of %{x|%b %d}<br>Monthly avg: %{y:.1f}<extra></extra>'
+        hovertemplate='Week of %{x|%b %d}<br>Monthly Avg: %{y:.1f}<extra></extra>'
     )
     fig.add_traces(line_fig.data)
 
@@ -840,27 +840,35 @@ def cards_against_concerts(dd8, dd9):
     card2_df = filtered[(filtered['team']==dd9)]
     metric2 = card2_df.shape[0]
 
-    card3_df = filtered[filtered['team'].isin([dd8, dd9])]
+    card3_df = df[df['team'].isin([dd8, dd9]) & (df['Post_Ind'] == 'Regular Season')]
     card3_df['date'] = pd.to_datetime(card3_df['date'])
-
-    card3_df = card3_df.groupby('team').resample('W', on='date').size().reset_index(name='count')
-
     card3_df['month'] = card3_df['date'].dt.to_period('M').astype(str)
-    card3_df = card3_df.groupby(['team', 'month'])['count'].mean().round(1).reset_index(name='monthly_avg')
 
-    wide = card3_df.pivot(index='month', columns='team', values='monthly_avg').reindex(columns=[dd8, dd9]).reset_index().fillna(0)
+    # ----- Total and successful challenges per team per month
+    monthly = card3_df.groupby(['team', 'month']).agg(total=('result', 'size'), successful=('result', 'sum')).reset_index()
+    monthly['success_rate'] = (monthly['successful'] / monthly['total'] * 100).round(1)
+
+    wide = monthly.pivot(
+        index='month', 
+        columns='team', 
+        values='success_rate'
+    ).reindex(columns=[dd8, dd9]).reset_index()
+
     wide.columns = ['month', 'team1', 'team2']
+
     wide['winner'] = np.select(
-        [wide['team1'] > wide['team2'],
-        wide['team2'] > wide['team1']],
-        [dd8, dd9],
+        [wide['team1'].isna() | wide['team2'].isna(),
+         wide['team1'] > wide['team2'],
+         wide['team2'] > wide['team1']],
+        ['No data', dd8, dd9],
         default='Tie'
     )
 
-    metric3_df = wide['winner'].value_counts().reset_index()
-    metric3_winning_team = metric3_df['winner'][0]
-    metric3_winning_metric = metric3_df['count'][0]
-
+    counts = wide['winner'].value_counts().drop(['Tie', 'No data'], errors='ignore').reset_index()
+    
+    metric3_winning_team = counts['winner'][0]
+    metric3_winning_metric = counts['count'][0]
+    total_months = len(wide)
     
     card1 = dbc.Card([
             dbc.CardBody([
@@ -895,7 +903,7 @@ def cards_against_concerts(dd8, dd9):
     card3 = dbc.Card([
             dbc.CardBody([
                 html.P(f'# Months with Higher Success Rate ({metric3_winning_team})'),
-                html.H5(f"{metric3_winning_metric}")
+                html.H5(f'{metric3_winning_metric} of {total_months}')
             ])
         ],
         style={'display': 'inline-block',
