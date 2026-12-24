@@ -325,9 +325,60 @@ app.layout = html.Div([
                     )
                 ])
             ]
+        ),
+        dcc.Tab(label='Leverage', value='tab-5', style=tab_style, selected_style=tab_selected_style,
+                children = [
+                    dbc.Row([
+                        dbc.Col([
+                            dbc.Label('Choose a league: '),
+                            dcc.Dropdown(
+                                id='dropdown10',
+                                style={'color':'black'},
+                                options=[{'label': i, 'value': i} for i in ['All'] + list(league_choices)],
+                                value='All',
+                                clearable=False
+                            )
+                        ], width = 4),
+                        dbc.Col([
+                            dbc.Label('Choose a division: '),
+                            dcc.Dropdown(
+                                id='dropdown11',
+                                style={'color':'black'},
+                                options=[{'label': i, 'value': i} for i in ['All'] + list(division_choices)],
+                                value='All',
+                                clearable=False
+                            )
+                        ], width = 4),
+                        dbc.Col([
+                            dbc.Label('Choose a team: '),
+                            dcc.Dropdown(
+                                id='dropdown12',
+                                style={'color':'black'},
+                                options=[{'label': i, 'value': i} for i in ['All'] + list(team_choices)],
+                                value='All',
+                                clearable=False
+                            )
+                        ], width = 4)
+                    ]),
+                    dbc.Row([
+                        dbc.Col([
+                            dbc.Card(id = 'card4')        
+                        ], width = 6),
+                   dbc.Col([
+                            dbc.Card(id = 'card5')        
+                        ], width = 6)                      
+                    ]),
+                    dbc.Row([
+                        dbc.Col([
+                            html.Div(id = 'player_leverage_table')
+                        ], width = 6),
+                        dbc.Col([                  
+                            dcc.Graph(id = 'leverage_distribution'),
+                            dcc.Graph(id = 'lev_dist_pos')
+                        ], width = 6),
+                    ])
+                ]
         )
-
-
 
     ])  
 ])       
@@ -542,7 +593,6 @@ def table(dd1, dd2, dd3):
 
 
 # ----- Player Challenges by Distance
-
 @app.callback(
     Output('player_distance_table','children'),
     Input('dropdown5','value'),
@@ -831,7 +881,7 @@ def over_time_chart(dd8, dd9):
     Input('dropdown9','value')
 )
 
-def cards_against_concerts(dd8, dd9):
+def cards_timeline(dd8, dd9):
 
     filtered = df[(df['result']==True) & (df['Post_Ind']=="Regular Season")]
     card1_df = filtered[(filtered['team']==dd8)]
@@ -916,6 +966,306 @@ def cards_against_concerts(dd8, dd9):
         outline=True)
 
     return card1, card2, card3
+
+
+
+# ----- Player Challenges by Distance
+@app.callback(
+    Output('player_leverage_table','children'),
+    Input('dropdown10','value'),
+    Input('dropdown11','value'),
+    Input('dropdown12','value')
+)
+def table_(dd10, dd11, dd12):
+
+    filtered_df = df[df['Post_Ind']=="Regular Season"]
+    if dd10 != 'All':
+        filtered_df = filtered_df[filtered_df['league'] == dd10]
+    if dd11 != 'All':
+        filtered_df = filtered_df[filtered_df['division'] == dd11]
+    if dd12 != 'All':
+        filtered_df = filtered_df[filtered_df['team'] == dd12]
+
+    table = filtered_df[['player','team','call_li']]
+    table = table.groupby(['player', 'team']).agg(total=('call_li', 'size'), med_lev=('call_li', 'median')).reset_index()
+    table = table.sort_values(by = ['total','med_lev'],ascending = [False,False])
+    table = table.rename(
+        columns={
+            'total': '# Challenges', 
+            'med_lev': 'Median Leverage'
+        }
+    )
+
+
+
+    return dash_table.DataTable(
+        columns=[{"name": i, "id": i} for i in table.columns],
+        data=table.to_dict('records'),
+
+        sort_action='native', sort_mode='multi',
+        page_action='native', page_current=0, page_size=25,
+
+        style_table={'overflowX': 'auto', 'borderRadius': '8px'},
+
+        style_header={
+            'backgroundColor': '#626ffb',
+            'color': 'white',
+            'fontWeight': 'bold',
+            'border': 'none',
+            'textAlign': 'left',
+        },
+        style_cell={
+            'backgroundColor': '#222222',
+            'color': 'white',
+            'border': 'none',
+            'borderBottom': '1px solid #3a3a3a',
+            'padding': '8px 12px',
+            'fontSize': '12px',
+            'textAlign': 'center',
+            'minWidth': '70px',
+            'overflow': 'hidden',
+            'textOverflow': 'ellipsis',
+        },
+        style_cell_conditional=[
+            {'if': {'column_id': 'Player'}, 'textAlign': 'left', 'minWidth': '150px'},
+        ]
+    )
+
+
+
+
+@app.callback(
+    Output('leverage_distribution','figure'),
+    Input('dropdown10','value'),
+    Input('dropdown11','value'),
+    Input('dropdown12','value')
+)
+
+def leverage_hist(dd10, dd11, dd12):
+    filtered_df = df[df['Post_Ind']=="Regular Season"]
+    if dd10 != 'All':
+        filtered_df = filtered_df[filtered_df['league'] == dd10]
+    if dd11 != 'All':
+        filtered_df = filtered_df[filtered_df['division'] == dd11]
+    if dd12 != 'All':
+        filtered_df = filtered_df[filtered_df['team'] == dd12]
+
+
+    fig = px.histogram(
+        filtered_df, 
+        x='call_li', 
+        color_discrete_sequence=['#626ffb']
+    )
+    fig.update_traces(
+        marker_line_width=0, 
+        xbins=dict(start=0, size=0.25)
+    )
+    fig.update_xaxes(
+        title_text='Leverage Index', 
+        gridcolor='#3a3a3a',
+        linecolor='#3a3a3a', 
+        zeroline=False
+    )
+    fig.update_yaxes(
+        title_text='Challenges', 
+        gridcolor='#3a3a3a', 
+        zeroline=False
+    )
+    fig.update_layout(
+        title=dict(
+            text='<b>Leverage of Challenged Pitches</b>', 
+            x=0.5, 
+            xanchor='center',
+            font=dict(
+                size=16, 
+                color='white'
+            )
+        ),
+        height=400,
+        paper_bgcolor='#222222',
+        plot_bgcolor='#222222',
+        font=dict(
+            color='white', 
+            size=12
+        ),
+        legend=dict(
+            title_text='', 
+            orientation='h', 
+            yanchor='bottom', 
+            y=1,
+            xanchor='right', 
+            x=1
+        ),
+        margin=dict(
+            l=50, r=20, t=80, b=50
+        ),
+        bargap=0.1,
+    )
+    return fig
+
+
+@app.callback(
+    Output('lev_dist_pos','figure'),
+    Input('dropdown10','value'),
+    Input('dropdown11','value'),
+    Input('dropdown12','value')
+)
+
+def leverage_hist_by_pos(dd10, dd11, dd12):
+
+    filtered_df = df[df['Post_Ind']=="Regular Season"]
+    if dd10 != 'All':
+        filtered_df = filtered_df[filtered_df['league'] == dd10]
+    if dd11 != 'All':
+        filtered_df = filtered_df[filtered_df['division'] == dd11]
+    if dd12 != 'All':
+        filtered_df = filtered_df[filtered_df['team'] == dd12]
+
+    fig = px.histogram(
+        filtered_df, 
+        x='call_li',
+        color='role',
+        color_discrete_map={'Batter': 'green', 'Pitcher': 'purple', 'Catcher': 'orange'},
+        category_orders={'role': ['Batter', 'Pitcher', 'Catcher']},
+    )
+    fig.update_traces(
+        marker_line_width=0, 
+        xbins=dict(
+            start=0, 
+            size=0.25
+        )
+    )
+    fig.update_xaxes(
+        title_text='Leverage Index', 
+        gridcolor='#3a3a3a',
+        linecolor='#3a3a3a', 
+        zeroline=False
+    )
+    fig.update_yaxes(
+        title_text='Challenges', 
+        gridcolor='#3a3a3a', 
+        zeroline=False
+    )
+    fig.update_layout(
+        title=dict(
+            text='<b>Leverage by Position</b>', 
+            x=0.5, 
+            xanchor='center',
+            font=dict(
+                size=16, 
+                color='white'
+            )
+        ),
+        height=400,
+        paper_bgcolor='#222222',
+        plot_bgcolor='#222222',
+        font=dict(
+            color='white', 
+            size=12
+        ),
+        legend=dict(
+            title_text='', 
+            orientation='h', 
+            yanchor='bottom', 
+            y=1,
+            xanchor='right', 
+            x=1
+        ),
+        margin=dict(
+            l=50, r=20, t=80, b=50
+        ),
+        bargap=0.1,
+    )
+    return fig
+
+
+
+@app.callback(
+    Output('dropdown11', 'options'),
+    Output('dropdown11', 'value'),
+    Input('dropdown10', 'value')
+)
+def set_division_options_for_league3(selected_league):
+    if selected_league == 'All':
+        divisions = list(division_choices)
+    else:
+        divisions = league_division_dict[selected_league]
+    options = ['All'] + sorted(divisions)
+    return [{'label': i, 'value': i} for i in options], 'All'
+
+
+@app.callback(
+    Output('dropdown12', 'options'),
+    Output('dropdown12', 'value'),
+    Input('dropdown10', 'value'),
+    Input('dropdown11', 'value')
+)
+def set_team_options3(selected_league, selected_division):
+    if selected_division != 'All':
+        teams = division_team_dict[selected_division]
+    elif selected_league != 'All':
+        teams = league_team_dict[selected_league]
+    else:
+        teams = list(team_choices)
+    options = ['All'] + sorted(teams)
+    return [{'label': i, 'value': i} for i in options], 'All'
+
+
+
+
+@app.callback(
+    Output('card4','children'),
+    Output('card5','children'),
+    Input('dropdown10','value'),
+    Input('dropdown11','value'),
+    Input('dropdown12','value'),
+)
+
+def cards_timeline(dd10, dd11, dd12):
+
+    filtered_df = df[df['Post_Ind']=="Regular Season"]
+    if dd10 != 'All':
+        filtered_df = filtered_df[filtered_df['league'] == dd10]
+    if dd11 != 'All':
+        filtered_df = filtered_df[filtered_df['division'] == dd11]
+    if dd12 != 'All':
+        filtered_df = filtered_df[filtered_df['team'] == dd12]
+
+    metric4 = filtered_df['call_li'].median()
+    metric5 = filtered_df['call_li'].max()
+
+    card4 = dbc.Card([
+            dbc.CardBody([
+                html.P(f'Median Leverage'),
+                html.H5(f"{metric4}")
+            ])
+        ],
+        style={'display': 'inline-block',
+            'width': '100%',
+            'text-align': 'center',
+            'background-color': '#70747c',
+            'color':'white',
+            'fontWeight': 'bold',
+            'fontSize':16},
+        outline=True)
+
+    card5 = dbc.Card([
+            dbc.CardBody([
+                html.P(f'Max Leverage Index'),
+                html.H5(f"{metric5}")
+            ])
+        ],
+        style={'display': 'inline-block',
+            'width': '100%',
+            'text-align': 'center',
+            'background-color': '#70747c',
+            'color':'white',
+            'fontWeight': 'bold',
+            'fontSize':16},
+        outline=True)
+
+
+    return card4, card5
 
 
 if __name__ == "__main__":
