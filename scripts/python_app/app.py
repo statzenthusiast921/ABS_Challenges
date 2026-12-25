@@ -185,7 +185,7 @@ app.layout = html.Div([
         ),
 
         # ----- Tab 2: Challenges
-        dcc.Tab(label='Challenges', value='tab-2', style=tab_style, selected_style=tab_selected_style,
+        dcc.Tab(label='Challenge Results', value='tab-2', style=tab_style, selected_style=tab_selected_style,
             children=[
                 dbc.Row([
                     dbc.Col([
@@ -238,7 +238,7 @@ app.layout = html.Div([
                 ])
             ]
         ),
-        dcc.Tab(label='Distance', value='tab-3', style=tab_style, selected_style=tab_selected_style,
+        dcc.Tab(label='Pitch Distance', value='tab-3', style=tab_style, selected_style=tab_selected_style,
                 children = [
                     dbc.Row([
                         dbc.Col([
@@ -284,7 +284,7 @@ app.layout = html.Div([
                 ]
 
         ),
-        dcc.Tab(label='Over Time', value='tab-4', style=tab_style, selected_style=tab_selected_style,
+        dcc.Tab(label='Team Trends', value='tab-4', style=tab_style, selected_style=tab_selected_style,
             children = [
                 dbc.Row([
                     dbc.Col([
@@ -326,7 +326,7 @@ app.layout = html.Div([
                 ])
             ]
         ),
-        dcc.Tab(label='Leverage', value='tab-5', style=tab_style, selected_style=tab_selected_style,
+        dcc.Tab(label='Critical Challenges', value='tab-5', style=tab_style, selected_style=tab_selected_style,
                 children = [
                     dbc.Row([
                         dbc.Col([
@@ -524,7 +524,6 @@ def challenges_by_league(selected_metric):
        
 
 # ---- Player Challenges
-
 @app.callback(
     Output('player_challenges','children'),
     Input('dropdown1','value'),
@@ -718,7 +717,14 @@ def team_distance_chart(dd5, dd6, dd7):
             paper_bgcolor='#222222',
             plot_bgcolor='#222222',
             font=dict(color='white', size=12),
-            legend=dict(title_text='', orientation='h', yanchor='bottom', y=1, xanchor='right', x=1),
+            legend=dict(
+                title_text='', 
+                orientation='h', 
+                yanchor='bottom', 
+                y=1, 
+                xanchor='center', 
+                x=0.5
+            ),
             margin=dict(l=50, r=20, t=80, b=50),
         )
     return fig
@@ -782,7 +788,14 @@ def player_distance_chart(dd5, dd6, dd7):
         paper_bgcolor='#222222',
         plot_bgcolor='#222222',
         font=dict(color='white', size=12),
-        legend=dict(title_text='', orientation='h', yanchor='bottom', y=1, xanchor='right', x=1),
+        legend=dict(
+            title_text='', 
+            orientation='h', 
+            yanchor='bottom', 
+            y=1, 
+            xanchor='center', 
+            x=0.5
+        ),
         margin=dict(l=50, r=20, t=80, b=50),
     )
     return fig
@@ -831,24 +844,27 @@ def over_time_chart(dd8, dd9):
         color='team', facet_row='team',
         category_orders=team_order,
         color_discrete_sequence=['#626ffb', '#ff9f43'],
-        labels={'count': 'Successful challenges', 'date': ''}
+        labels={'count': 'Successful challenges', 'date': ''},
+        hover_name = 'team'
+
     )
+
     fig.update_traces(
         selector=dict(type='bar'),
         marker_line_width=0,
-        hovertemplate='Week ending %{x|%b %d}<br>Challenges: %{y}<extra></extra>'
+        hovertemplate='<b>%{hovertext}</b><br>Week Ending %{x|%b %d}<br>Challenges: %{y}<extra></extra>'
     )
-
     # ----- Monthly average: white dashed line in each panel
     line_fig = px.line(
         timeline, x='date', y='monthly_avg',
         facet_row='team', category_orders=team_order,
-        line_group='month'
+        line_group='month',
+        hover_name='team'
     )
     line_fig.update_traces(
         line=dict(color='white', width=2, dash='dash'),
         name='Monthly average (per week)',
-        hovertemplate='Week of %{x|%b %d}<br>Monthly Avg: %{y:.1f}<extra></extra>'
+        hovertemplate='<b>%{hovertext}</b><br>Week Ending %{x|%b %d}<br>Monthly Avg: %{y:.1f}<extra></extra>'
     )
     fig.add_traces(line_fig.data)
 
@@ -991,12 +1007,12 @@ def table_(dd10, dd11, dd12):
     table = table.sort_values(by = ['total','med_lev'],ascending = [False,False])
     table = table.rename(
         columns={
+            'player': 'Player',
+            'team': 'Team',
             'total': '# Challenges', 
             'med_lev': 'Median Leverage'
         }
     )
-
-
 
     return dash_table.DataTable(
         columns=[{"name": i, "id": i} for i in table.columns],
@@ -1058,7 +1074,9 @@ def leverage_hist(dd10, dd11, dd12):
     )
     fig.update_traces(
         marker_line_width=0, 
-        xbins=dict(start=0, size=0.25)
+        xbins=dict(start=0, size=0.25),
+        hovertemplate='Leverage Index Range: %{x}<br># Challenges: %{y}<extra></extra>'
+
     )
     fig.update_xaxes(
         title_text='Leverage Index', 
@@ -1093,8 +1111,8 @@ def leverage_hist(dd10, dd11, dd12):
             orientation='h', 
             yanchor='bottom', 
             y=1,
-            xanchor='right', 
-            x=1
+            xanchor='center', 
+            x=0.5
         ),
         margin=dict(
             l=50, r=20, t=80, b=50
@@ -1129,11 +1147,9 @@ def leverage_hist_by_pos(dd10, dd11, dd12):
         category_orders={'role': ['Batter', 'Pitcher', 'Catcher']},
     )
     fig.update_traces(
-        marker_line_width=0, 
-        xbins=dict(
-            start=0, 
-            size=0.25
-        )
+        marker_line_width=0,
+        xbins=dict(start=0, size=0.25),
+        hovertemplate='<b>%{fullData.name}</b><br>Leverage Index Range: %{x}<br># Challenges: %{y}<extra></extra>'
     )
     fig.update_xaxes(
         title_text='Leverage Index', 
@@ -1168,8 +1184,8 @@ def leverage_hist_by_pos(dd10, dd11, dd12):
             orientation='h', 
             yanchor='bottom', 
             y=1,
-            xanchor='right', 
-            x=1
+            xanchor='center', 
+            x=0.5
         ),
         margin=dict(
             l=50, r=20, t=80, b=50
