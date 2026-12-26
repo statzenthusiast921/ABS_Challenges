@@ -160,6 +160,11 @@ app.layout = html.Div([
                 ], style={'text-decoration': 'underline'}),
                 html.Div([
                     html.P("This dashboard was created as a tool to answer the following questions:", style={'color':'white'}),
+                    html.Br(),
+                    html.P('1.) Which players and teams are challenging the most pitches and how successful are these challenges?', style={'color':'white'}),
+                    html.P('2.) How many inches from the strike zone are these challenged pitches?', style={'color':'white'}),
+                    html.P('3.) Are there any team-level trends in successful challenges over a season?', style={'color':'white'}),
+                    html.P('4.) Which players are challenging in the most high leverage situations?', style={'color':'white'}),
                     html.Br()
                 ]),
 
@@ -168,9 +173,9 @@ app.layout = html.Div([
                 ], style={'text-decoration': 'underline'}),
                 html.Div([
                     html.P([
-                        "The data used for this analysis was pulled using APIs from ",
-                        html.A("setlist.fm", href='https://www.setlist.fm/'),
-                        " to gather all historical setlists for the artists I chose as well as "
+                        "The data used for this analysis was downloaded from ",
+                        html.A("taptochallenge.com", href='https://www.taptochallenge.com/'),
+                        " and includes MLB challenge data from the 2026 regular season, along with details about each pitch and game situation."
                     ], style={'color':'white'}),
                     html.Br()
                 ]),
@@ -179,7 +184,10 @@ app.layout = html.Div([
                     html.P(dcc.Markdown('''**What are the limitations of this data?**'''), style={'color':'white'}),
                 ], style={'text-decoration': 'underline'}),
                 html.Div([
-                    html.P("1.) I was not able to pull every single concert for the selected artists in the time span I researched.", style={'color':'white'}),
+                    html.Br(),
+                    html.P('1.) The data only includes pitches that were challenged, so it does not show missed calls that players decided to not challenge.', style={'color':'white'}),
+                    html.P('2.) Comparisons between players can be misleading as there is wide variability in the number of pitches players challenge.  Comparisons should only be made between players with similar volume of challenges.', style={'color':'white'}),
+                    html.P('3.) The leverage metric is not an official MLB statistic. It originated in the sabermetrics community and has been rescaled here to 0-100.', style={'color':'white'})
                 ])
             ]
         ),
@@ -826,7 +834,7 @@ def set_team2_options(team1):
 )
 def over_time_chart(dd8, dd9):
 
-    filtered_df = df[df['team'].isin([dd8, dd9]) & (df['result'] == True)]
+    filtered_df = df[df['team'].isin([dd8, dd9]) & (df['result'] == True) & (df['Post_Ind']=="Regular Season")]
     filtered_df['date'] = pd.to_datetime(filtered_df['date'])
 
     # ----- Challenges per week for each team (weeks end on Sunday)
@@ -1004,6 +1012,7 @@ def table_(dd10, dd11, dd12):
 
     table = filtered_df[['player','team','call_li']]
     table = table.groupby(['player', 'team']).agg(total=('call_li', 'size'), med_lev=('call_li', 'median')).reset_index()
+    table['med_lev'] = (table['med_lev'] / table['med_lev'].max() * 100).round(1)
     table = table.sort_values(by = ['total','med_lev'],ascending = [False,False])
     table = table.rename(
         columns={
@@ -1048,8 +1057,6 @@ def table_(dd10, dd11, dd12):
     )
 
 
-
-
 @app.callback(
     Output('leverage_distribution','figure'),
     Input('dropdown10','value'),
@@ -1059,13 +1066,14 @@ def table_(dd10, dd11, dd12):
 
 def leverage_hist(dd10, dd11, dd12):
     filtered_df = df[df['Post_Ind']=="Regular Season"]
+    filtered_df['call_li'] = (filtered_df['call_li'] / filtered_df['call_li'].max() * 100).round(1)
+
     if dd10 != 'All':
         filtered_df = filtered_df[filtered_df['league'] == dd10]
     if dd11 != 'All':
         filtered_df = filtered_df[filtered_df['division'] == dd11]
     if dd12 != 'All':
         filtered_df = filtered_df[filtered_df['team'] == dd12]
-
 
     fig = px.histogram(
         filtered_df, 
@@ -1132,6 +1140,8 @@ def leverage_hist(dd10, dd11, dd12):
 def leverage_hist_by_pos(dd10, dd11, dd12):
 
     filtered_df = df[df['Post_Ind']=="Regular Season"]
+    filtered_df['call_li'] = (filtered_df['call_li'] / filtered_df['call_li'].max() * 100).round(1)
+
     if dd10 != 'All':
         filtered_df = filtered_df[filtered_df['league'] == dd10]
     if dd11 != 'All':
@@ -1240,6 +1250,8 @@ def set_team_options3(selected_league, selected_division):
 def cards_timeline(dd10, dd11, dd12):
 
     filtered_df = df[df['Post_Ind']=="Regular Season"]
+    filtered_df['call_li'] = (filtered_df['call_li'] / filtered_df['call_li'].max() * 100).round(1)
+
     if dd10 != 'All':
         filtered_df = filtered_df[filtered_df['league'] == dd10]
     if dd11 != 'All':
