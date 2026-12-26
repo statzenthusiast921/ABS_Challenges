@@ -5,7 +5,7 @@
 The purpose of this project was to determine:
 
 - Which players and teams are challenging the most pitches and how successful are these challenges?
-- How many inches from the strike zone are these challenged pitches?'
+- How many inches from the strike zone are these challenged pitches?
 - Are there any team-level trends in successful challenges over a season?
 - Which players are challenging in the most high leverage situations?
                     
