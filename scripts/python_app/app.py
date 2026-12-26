@@ -540,7 +540,8 @@ def challenges_by_league(selected_metric):
 )
 def table(dd1, dd2, dd3):
 
-    filtered_df = df
+    filtered_df = df[df['Post_Ind']=="Regular Season"]
+
     if dd1 != 'All':
         filtered_df = filtered_df[filtered_df['league'] == dd1]
     if dd2 != 'All':
@@ -608,7 +609,8 @@ def table(dd1, dd2, dd3):
 )
 def table2(dd5, dd6, dd7):
 
-    filtered_df = df
+    filtered_df = df[df['Post_Ind']=="Regular Season"]
+
     if dd5 != 'All':
         filtered_df = filtered_df[filtered_df['league'] == dd5]
     if dd6 != 'All':
@@ -683,7 +685,8 @@ def table2(dd5, dd6, dd7):
 )
 def team_distance_chart(dd5, dd6, dd7):
 
-    filtered_df = df
+    filtered_df = df[df['Post_Ind']=="Regular Season"]
+
     if dd5 != 'All':
         filtered_df = filtered_df[filtered_df['league'] == dd5]
     if dd6 != 'All':
@@ -745,7 +748,8 @@ def team_distance_chart(dd5, dd6, dd7):
 )
 def player_distance_chart(dd5, dd6, dd7):
 
-    filtered_df = df
+    filtered_df = df[df['Post_Ind']=="Regular Season"]
+
     if dd5 != 'All':
         filtered_df = filtered_df[filtered_df['league'] == dd5]
     if dd6 != 'All':
