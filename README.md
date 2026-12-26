@@ -14,7 +14,7 @@ The purpose of this project was to determine:
 The data used for this analysis was downloaded from [taptochallenge.com](https://www.taptochallenge.com/) and includes MLB challenge data from the 2026 regular season, along with details about each pitch and game situation.
 
 ### App
-Click [here](https://synthetic-hike-monitoring-jz-app.streamlit.app/) to view the app.
+Click [here](https://jz-app-mlb-abs-challenges.onrender.com/) to view the app.
 
 ## Challenges
 - The data only includes pitches that were challenged, so it does not show missed calls that players decided to not challenge.
