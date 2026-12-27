@@ -995,9 +995,7 @@ def cards_timeline(dd8, dd9):
 
     return card1, card2, card3
 
-
-
-# ----- Player Challenges by Distance
+# ----- Player Leverage Table
 @app.callback(
     Output('player_leverage_table','children'),
     Input('dropdown10','value'),
@@ -1007,6 +1005,10 @@ def cards_timeline(dd8, dd9):
 def table_(dd10, dd11, dd12):
 
     filtered_df = df[df['Post_Ind']=="Regular Season"]
+
+    # ----- Scaling before dropdowns so same values regardless of filter
+    max_li = filtered_df['call_li'].max()
+
     if dd10 != 'All':
         filtered_df = filtered_df[filtered_df['league'] == dd10]
     if dd11 != 'All':
@@ -1016,13 +1018,13 @@ def table_(dd10, dd11, dd12):
 
     table = filtered_df[['player','team','call_li']]
     table = table.groupby(['player', 'team']).agg(total=('call_li', 'size'), med_lev=('call_li', 'median')).reset_index()
-    table['med_lev'] = (table['med_lev'] / table['med_lev'].max() * 100).round(1)
-    table = table.sort_values(by = ['total','med_lev'],ascending = [False,False])
+    table['med_lev'] = (table['med_lev'] / max_li * 100).round(1)
+    table = table.sort_values(by = ['total','med_lev'], ascending = [False,False])
     table = table.rename(
         columns={
             'player': 'Player',
             'team': 'Team',
-            'total': '# Challenges', 
+            'total': '# Challenges',
             'med_lev': 'Median Leverage'
         }
     )
@@ -1059,8 +1061,7 @@ def table_(dd10, dd11, dd12):
             {'if': {'column_id': 'Player'}, 'textAlign': 'left', 'minWidth': '150px'},
         ]
     )
-
-
+    
 @app.callback(
     Output('leverage_distribution','figure'),
     Input('dropdown10','value'),
